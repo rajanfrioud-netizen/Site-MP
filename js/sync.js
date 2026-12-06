@@ -92,7 +92,32 @@ async function gh(path, { method = 'GET', body, token = conf?.token } = {}) {
     throw new Error('Ce jeton n’a pas le droit « gist ». Crée un jeton avec cette case cochée.');
   }
   if (!r.ok) throw new Error(`GitHub a répondu ${r.status}.`);
-  return r.status === 204 ? null : r.json();
+  if (r.status === 204) return null;
+  // Lecture tolérante : sur iPad, une grosse réponse peut arriver coupée. On le signale
+  // sans planter, et l'appelant vérifie autrement que l'opération a bien eu lieu.
+  const txt = await r.text().catch(() => '');
+  try {
+    return JSON.parse(txt);
+  } catch {
+    const e = new Error('Réponse incomplète de GitHub.');
+    e.partial = true;
+    throw e;
+  }
+}
+/** Le Gist de synchronisation tel qu'il apparaît dans la liste (petite réponse, sans contenu). */
+async function listEntry(gistId, token = conf?.token) {
+  for (let page = 1; page <= 10; page++) {
+    const list = await gh(`/gists?per_page=100&page=${page}`, { token });
+    const g = list.find((x) => x.id === gistId);
+    if (g) return g;
+    if (list.length < 100) return null;
+  }
+  return null;
+}
+async function rawText(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`Lecture des données en ligne impossible (${r.status}).`);
+  return r.text();
 }
 async function findGist(token) {
   for (let page = 1; page <= 10; page++) {
@@ -104,17 +129,28 @@ async function findGist(token) {
   return null;
 }
 async function fetchRemote(gistId, pass) {
-  const g = await gh(`/gists/${gistId}`);
-  const metaFile = g.files['cockpit-meta.json'];
-  if (!metaFile) return null;
-  const meta = JSON.parse(metaFile.content);
+  // D'abord la réponse complète ; si elle arrive coupée, lecture fichier par fichier (texte brut).
+  let files;
+  try {
+    files = (await gh(`/gists/${gistId}`)).files;
+  } catch (e) {
+    if (!e.partial) throw e;
+    const g = await listEntry(gistId);
+    if (!g) { const err = new Error('Les données en ligne ont été supprimées.'); err.gone = true; throw err; }
+    files = g.files;
+  }
+  const text = async (f) => (f.content && !f.truncated ? f.content : rawText(f.raw_url));
+  const metaFile = files['cockpit-meta.json'];
+  if (!metaFile) return { meta: null, payload: null, oldParts: Object.keys(files) };
+  let meta;
+  try { meta = JSON.parse(await text(metaFile)); } catch { return { meta: null, payload: null, oldParts: Object.keys(files) }; }
   let data = '';
   for (let i = 0; i < meta.parts; i++) {
-    const f = g.files[`cockpit-${i}.txt`];
-    if (!f) throw new Error('Données en ligne incomplètes.');
-    data += f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    const f = files[`cockpit-${i}.txt`];
+    if (!f) return { meta: null, payload: null, oldParts: Object.keys(files) }; // envoi précédent interrompu
+    data += await text(f);
   }
-  return { meta, payload: await open(meta, data, pass), oldParts: Object.keys(g.files) };
+  return { meta, payload: await open(meta, data, pass), oldParts: Object.keys(files) };
 }
 async function payloadOf(s) {
   const imgs = await imgAll().catch(() => ({}));
@@ -129,8 +165,17 @@ async function upload(gistId, payload, pass, salt, oldParts = []) {
   const files = { 'cockpit-meta.json': { content: JSON.stringify({ v: 1, app: 'cockpit-mp', salt, iv: sealed.iv, gz: sealed.gz, parts: parts.length, updatedAt: new Date().toISOString(), device: conf?.device || deviceName() }, null, 1) } };
   parts.forEach((p, i) => (files[`cockpit-${i}.txt`] = { content: p }));
   for (const name of oldParts) if (!(name in files)) files[name] = null; // morceaux devenus inutiles
-  const g = gistId ? await gh(`/gists/${gistId}`, { method: 'PATCH', body: { files } }) : await gh('/gists', { method: 'POST', body: { description: DESC, public: false, files } });
-  return { id: g.id, version: g.history?.[0]?.version || '', parts: Object.keys(files).filter((n) => files[n]) };
+  const names = Object.keys(files).filter((n) => files[n]);
+  try {
+    const g = gistId ? await gh(`/gists/${gistId}`, { method: 'PATCH', body: { files } }) : await gh('/gists', { method: 'POST', body: { description: DESC, public: false, files } });
+    return { id: g.id, version: g.history?.[0]?.version || '', parts: names };
+  } catch (e) {
+    if (!e.partial) throw e;
+    // L'envoi a été reçu mais la réponse est coupée : on retrouve le Gist et sa version.
+    const id = gistId || (await findGist(conf.token));
+    if (!id) throw new Error('GitHub n’a pas confirmé l’envoi : réessaie dans un instant.');
+    return { id, version: await remoteVersion(id), parts: names };
+  }
 }
 /** Dernière version du Gist, sans télécharger son contenu. */
 async function remoteVersion(gistId) {
@@ -200,10 +245,14 @@ export function syncNow({ quiet = true } = {}) {
       if (conf.gistId) {
         try {
           const v = await remoteVersion(conf.gistId);
-          if (v !== conf.version) { remote = await fetchRemote(conf.gistId, conf.pass); changedOnline = true; }
+          if (v !== conf.version) {
+            remote = await fetchRemote(conf.gistId, conf.pass);
+            if (!remote.meta) remote = { meta: null, payload: null, oldParts: remote.oldParts, broken: true };
+            changedOnline = true;
+          }
         } catch (e) { if (e.gone) { conf.gistId = null; conf.version = ''; conf.hash = ''; } else throw e; }
       }
-      if (remote) {
+      if (remote?.payload) {
         const inc = normalize(remote.payload.state).state;
         inc.meta = remote.payload.state.meta || { m: {}, del: {} };
         const { merged, fromRemote } = mergeStates(state, inc);
@@ -219,7 +268,7 @@ export function syncNow({ quiet = true } = {}) {
         if (fromRemote.size || JSON.stringify(merged.meta) !== JSON.stringify(state.meta)) replaceState(merged);
       }
       // 2. Envoyer, seulement s'il y a du nouveau ici (ou si la version en ligne vient de changer).
-      if (remote?.meta.salt) conf.salt = remote.meta.salt;
+      if (remote?.meta?.salt) conf.salt = remote.meta.salt;
       conf.salt ||= b64enc(crypto.getRandomValues(new Uint8Array(16)));
       const payload = await payloadOf(state);
       const hash = await digest(JSON.stringify(payload.state) + Object.keys(payload.images).sort().join());
@@ -259,13 +308,17 @@ export async function enableSync(token, pass) {
   if (gistId) {
     // Vérifie le mot de passe avant d'enregistrer quoi que ce soit.
     conf = { token, pass, gistId, device: deviceName() };
-    try { await fetchRemote(gistId, pass); } catch (e) { conf = null; throw e; }
+    try { await fetchRemote(gistId, pass); } catch (e) { conf = null; write(); throw e; }
   } else {
     conf = { token, pass, gistId: null, device: deviceName() };
   }
   write();
   await syncNow();
-  if (status.state === 'error') throw new Error(status.error);
+  if (status.state === 'error') {
+    const msg = status.error;
+    disableSync();
+    throw new Error(msg);
+  }
   return { joined: !!gistId };
 }
 
