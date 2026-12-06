@@ -52,16 +52,17 @@ function b64dec(str) {
   for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
   return b;
 }
-const canGzip = typeof CompressionStream === 'function';
 const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
 
 async function seal(obj, pass, salt) {
-  let bytes = te.encode(JSON.stringify(obj));
-  if (canGzip) bytes = await pipe(bytes, new CompressionStream('gzip'));
+  // Pas de compression : sur certaines versions d'iPadOS, CompressionStream produit une sortie
+  // incomplète (illisible ensuite). Les photos, l'essentiel du volume, sont déjà compressées.
+  const bytes = te.encode(JSON.stringify(obj));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(pass, salt), bytes);
-  return { iv: b64enc(iv), gz: canGzip, data: b64enc(ct) };
+  return { iv: b64enc(iv), gz: false, data: b64enc(ct) };
 }
+const brokenData = () => Object.assign(new Error('Données en ligne illisibles (envoi précédent incomplet) : elles vont être remplacées.'), { broken: true });
 async function open(meta, data, pass) {
   let bytes;
   try {
@@ -69,11 +70,15 @@ async function open(meta, data, pass) {
   } catch {
     throw new Error('Mot de passe incorrect : ce n’est pas celui utilisé sur l’autre appareil.');
   }
-  if (meta.gz) {
-    if (!canGzip) throw new Error('Ce navigateur est trop ancien pour lire les données (mets à jour iOS).');
-    bytes = await pipe(bytes, new DecompressionStream('gzip'));
+  // Le mot de passe est bon (le déchiffrement a réussi) : si la suite échoue, c'est la donnée qui est abîmée.
+  try {
+    if (meta.gz) bytes = await pipe(bytes, new DecompressionStream('gzip'));
+    const obj = JSON.parse(td.decode(bytes));
+    if (!obj?.state) throw new Error();
+    return obj;
+  } catch {
+    throw brokenData();
   }
-  return JSON.parse(td.decode(bytes));
 }
 
 // ---------- GitHub ----------
@@ -150,7 +155,12 @@ async function fetchRemote(gistId, pass) {
     if (!f) return { meta: null, payload: null, oldParts: Object.keys(files) }; // envoi précédent interrompu
     data += await text(f);
   }
-  return { meta, payload: await open(meta, data, pass), oldParts: Object.keys(files) };
+  try {
+    return { meta, payload: await open(meta, data, pass), oldParts: Object.keys(files) };
+  } catch (e) {
+    if (e.broken) return { meta: null, payload: null, oldParts: Object.keys(files), broken: true };
+    throw e;
+  }
 }
 async function payloadOf(s) {
   const imgs = await imgAll().catch(() => ({}));
@@ -238,6 +248,7 @@ export function syncNow({ quiet = true } = {}) {
   if (running) { again = true; return running; }
   running = (async () => {
     status.state = 'busy'; status.error = ''; emit();
+    let step = 'vérification';
     try {
       // 1. Récupérer la version en ligne, seulement si l'autre appareil a envoyé du nouveau.
       let remote = null;
@@ -246,12 +257,14 @@ export function syncNow({ quiet = true } = {}) {
         try {
           const v = await remoteVersion(conf.gistId);
           if (v !== conf.version) {
+            step = 'téléchargement';
             remote = await fetchRemote(conf.gistId, conf.pass);
             if (!remote.meta) remote = { meta: null, payload: null, oldParts: remote.oldParts, broken: true };
             changedOnline = true;
           }
         } catch (e) { if (e.gone) { conf.gistId = null; conf.version = ''; conf.hash = ''; } else throw e; }
       }
+      step = 'fusion';
       if (remote?.payload) {
         const inc = normalize(remote.payload.state).state;
         inc.meta = remote.payload.state.meta || { m: {}, del: {} };
@@ -270,9 +283,11 @@ export function syncNow({ quiet = true } = {}) {
       // 2. Envoyer, seulement s'il y a du nouveau ici (ou si la version en ligne vient de changer).
       if (remote?.meta?.salt) conf.salt = remote.meta.salt;
       conf.salt ||= b64enc(crypto.getRandomValues(new Uint8Array(16)));
+      step = 'préparation de l’envoi';
       const payload = await payloadOf(state);
       const hash = await digest(JSON.stringify(payload.state) + Object.keys(payload.images).sort().join());
       if (!conf.gistId || changedOnline || hash !== conf.hash) {
+        step = 'envoi';
         const up = await upload(conf.gistId, payload, conf.pass, conf.salt, remote?.oldParts || conf.parts || []);
         Object.assign(conf, { gistId: up.id, version: up.version, parts: up.parts, hash });
       }
@@ -282,7 +297,7 @@ export function syncNow({ quiet = true } = {}) {
       if (!quiet) toast('Synchronisé');
     } catch (e) {
       console.error(e);
-      status.state = 'error'; status.error = e.message || String(e);
+      status.state = 'error'; status.error = `${e.message || e} (étape : ${step})`;
       if (!quiet) alert('Synchronisation impossible : ' + status.error);
     } finally {
       running = null;
@@ -304,11 +319,12 @@ export async function enableSync(token, pass) {
   token = token.trim();
   if (!token) throw new Error('Colle ton jeton GitHub.');
   if ((pass || '').length < 8) throw new Error('Choisis un mot de passe d’au moins 8 caractères.');
-  const gistId = await findGist(token);
+  let gistId;
+  try { gistId = await findGist(token); } catch (e) { throw new Error(`${e.message} (étape : recherche des données en ligne)`); }
   if (gistId) {
     // Vérifie le mot de passe avant d'enregistrer quoi que ce soit.
     conf = { token, pass, gistId, device: deviceName() };
-    try { await fetchRemote(gistId, pass); } catch (e) { conf = null; write(); throw e; }
+    try { await fetchRemote(gistId, pass); } catch (e) { conf = null; write(); throw new Error(`${e.message} (étape : lecture des données en ligne)`); }
   } else {
     conf = { token, pass, gistId: null, device: deviceName() };
   }
