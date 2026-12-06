@@ -149,7 +149,18 @@ function syncCard(rerender) {
   const card = h('section.card', h('h2', 'Synchroniser iPhone et iPad'));
   if (!conf) {
     const token = h('input', { type: 'password', autocomplete: 'off', placeholder: 'ghp_…', 'aria-label': 'Jeton GitHub' });
-    const pass = h('input', { type: 'password', autocomplete: 'new-password', placeholder: '8 caractères minimum', 'aria-label': 'Mot de passe de synchronisation' });
+    // autocomplete « off » : sinon Safari propose (et peut remplir) un mot de passe fort du trousseau.
+    const pass = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: false, placeholder: '8 caractères minimum', 'aria-label': 'Mot de passe de synchronisation' });
+    const show = h('button.btn.small', { type: 'button', onclick: () => { const v = pass.type === 'password'; pass.type = v ? 'text' : 'password'; show.textContent = v ? 'Masquer' : 'Afficher'; } }, 'Afficher');
+    const reset = h('button.btn.small.danger', { hidden: true, onclick: async () => {
+      if (!confirm('Effacer les données en ligne et repartir avec ce nouveau mot de passe ?\n\nLes données de cet appareil ne sont pas touchées. Sur ton autre appareil, il faudra entrer ce nouveau mot de passe.')) return;
+      reset.disabled = true;
+      try {
+        await enableSync(token.value, pass.value, { reset: true });
+        toast('Synchronisation activée avec le nouveau mot de passe');
+        rerender();
+      } catch (e) { alert(e.message || e); reset.disabled = false; }
+    } }, 'Mot de passe oublié : effacer les données en ligne et repartir avec celui-ci');
     const btn = h('button.btn.primary', { onclick: async () => {
       btn.disabled = true; btn.textContent = 'Connexion…';
       try {
@@ -159,6 +170,7 @@ function syncCard(rerender) {
       } catch (e) {
         alert(e.message || e);
         btn.disabled = false; btn.textContent = 'Activer la synchronisation';
+        if (/Mot de passe incorrect/.test(e.message || '')) reset.hidden = false;
       }
     } }, 'Activer la synchronisation');
     card.append(
@@ -166,7 +178,7 @@ function syncCard(rerender) {
       h('ol.steps-list',
         h('li', h('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Crée un jeton GitHub'), ' : la case « gist » est déjà cochée, ne coche rien d’autre. Choisis une expiration (« No expiration » ou un an), puis « Generate token » et copie le jeton.'),
         h('li', 'Colle-le ici et choisis un mot de passe de synchronisation (pas celui de GitHub) :',
-          h('div.form.sync-form', h('label.field', h('span', 'Jeton GitHub'), token), h('label.field', h('span', 'Mot de passe de synchronisation'), pass)), btn),
+          h('div.form.sync-form', h('label.field', h('span', 'Jeton GitHub'), token), h('label.field', h('span', 'Mot de passe de synchronisation'), h('span.pass-row', pass, show))), h('div.row', btn, reset)),
         h('li', 'Sur ton autre appareil, ouvre le site, viens ici et entre le même jeton et le même mot de passe : il retrouve et fusionne tes données.')),
       h('p.note', 'Garde le mot de passe quelque part (trousseau iCloud par exemple) : sans lui, les données en ligne sont illisibles. Tes données restent de toute façon sur chaque appareil. Les fichiers des polycopiés ne sont pas synchronisés (trop lourds), seule leur liste l’est.'));
     return card;

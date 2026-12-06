@@ -262,7 +262,14 @@ export function syncNow({ quiet = true } = {}) {
             if (!remote.meta) remote = { meta: null, payload: null, oldParts: remote.oldParts, broken: true };
             changedOnline = true;
           }
-        } catch (e) { if (e.gone) { conf.gistId = null; conf.version = ''; conf.hash = ''; } else throw e; }
+        } catch (e) {
+          if (!e.gone) throw e;
+          // Données en ligne effacées ou remplacées depuis l'autre appareil (mot de passe changé) :
+          // on n'en recrée pas une copie avec l'ancien mot de passe, on s'arrête.
+          const err = new Error('Les données en ligne ont été effacées ou remplacées depuis ton autre appareil. Réactive la synchronisation ici avec le mot de passe actuel.');
+          err.stop = true;
+          throw err;
+        }
       }
       step = 'fusion';
       if (remote?.payload) {
@@ -298,6 +305,7 @@ export function syncNow({ quiet = true } = {}) {
     } catch (e) {
       console.error(e);
       status.state = 'error'; status.error = `${e.message || e} (étape : ${step})`;
+      if (e.stop) { conf = null; write(); status.state = 'off'; toast(e.message); }
       if (!quiet) alert('Synchronisation impossible : ' + status.error);
     } finally {
       running = null;
@@ -315,12 +323,17 @@ function schedule(ms = 15000) {
 }
 
 /** Active la synchronisation sur cet appareil ; rejoint les données en ligne si elles existent déjà. */
-export async function enableSync(token, pass) {
+export async function enableSync(token, pass, { reset = false } = {}) {
   token = token.trim();
   if (!token) throw new Error('Colle ton jeton GitHub.');
   if ((pass || '').length < 8) throw new Error('Choisis un mot de passe d’au moins 8 caractères.');
   let gistId;
   try { gistId = await findGist(token); } catch (e) { throw new Error(`${e.message} (étape : recherche des données en ligne)`); }
+  if (reset && gistId) {
+    // Mot de passe oublié : on efface la copie en ligne, les données de l'appareil restent.
+    try { await gh(`/gists/${gistId}`, { method: 'DELETE', token }); } catch (e) { if (!e.gone) throw new Error(`${e.message} (étape : effacement des données en ligne)`); }
+    gistId = null;
+  }
   if (gistId) {
     // Vérifie le mot de passe avant d'enregistrer quoi que ce soit.
     conf = { token, pass, gistId, device: deviceName() };

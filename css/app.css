@@ -461,3 +461,7 @@ pre { white-space: pre-wrap; font-size: 12px; overflow: auto; }
 .sync-chip.error { color: var(--bad-t); background: color-mix(in srgb, var(--crit) 12%, transparent); }
 #side .sync-chip { margin-top: auto; }
 #side .sync-chip + .timer-chip { margin-top: 8px; }
+
+.pass-row { display: flex; gap: 6px; align-items: center; }
+.pass-row input { flex: 1; }
+.btn[hidden] { display: none; }
