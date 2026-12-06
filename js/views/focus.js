@@ -1,5 +1,5 @@
 import { state, save } from '../store.js';
-import { h, icon, today, addDays, weekStart, fmtDate, fmtMin, subj, subjTag, SUBJECTS, formModal, uid } from '../util.js';
+import { h, icon, today, addDays, weekStart, fmtDate, fmtMin, subj, subjTag, SUBJECTS, formModal, uid, durationFields, readDuration } from '../util.js';
 import { timer, MODES, start, toggle, stop, remainingMs, elapsedMs, clock, onTick, mode } from '../timer.js';
 import { stackedBars, hbars, legend } from '../charts.js';
 import { engage, isActive, AMBIENT, ambientKind } from '../ambient.js';
@@ -136,6 +136,6 @@ function addManual() {
   formModal('Ajouter une séance passée', [
     { name: 'subject', label: 'Matière', type: 'select', options: SUBJECTS.map((s) => s.id) },
     { name: 'date', label: 'Date', type: 'date', value: today(), required: true, half: true },
-    { name: 'minutes', label: 'Durée (min)', type: 'number', value: 60, min: 1, required: true, half: true },
-  ], (v) => { state.sessions.push({ id: uid('s'), ...v }); save(); }, { submitLabel: 'Ajouter' });
+    ...durationFields(60),
+  ], (v) => { const minutes = readDuration(v); if (!minutes) return false; state.sessions.push({ id: uid('s'), ...v, minutes }); save(); }, { submitLabel: 'Ajouter' });
 }

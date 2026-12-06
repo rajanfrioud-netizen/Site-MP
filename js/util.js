@@ -105,6 +105,8 @@ const ICONS = {
   cards: 'M6 4h12v14H6zM9 21h9a3 3 0 003-3V8',
   chart: 'M4 20V4M4 20h16M8 16l4-5 3 3 5-7',
   book: 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5M9 7h6',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
   timer: 'M12 8v5l3 2M9 2h6M12 5a8 8 0 100 16 8 8 0 000-16z',
   flag: 'M5 21V4M5 4h12l-2 4 2 4H5',
   cog: 'M12 9a3 3 0 100 6 3 3 0 000-6zM19 12a7 7 0 00-.1-1.3l2-1.5-2-3.4-2.3.9a7 7 0 00-2.2-1.3L14 3h-4l-.4 2.4a7 7 0 00-2.2 1.3l-2.3-.9-2 3.4 2 1.5a7 7 0 000 2.6l-2 1.5 2 3.4 2.3-.9a7 7 0 002.2 1.3L10 21h4l.4-2.4a7 7 0 002.2-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.9.1-1.3z',
@@ -215,6 +217,23 @@ export function formModal(title, fields, onSubmit, { onDelete, submitLabel = 'En
     if (onSubmit(v) !== false) m.close();
   });
   return m;
+}
+
+/** Deux champs « heures » + « minutes » pour une durée, et leur relecture en minutes. */
+export function durationFields(minutes, label = 'Durée') {
+  const m = Math.max(0, Math.round(minutes || 0));
+  const mins = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+  const rest = m % 60;
+  return [
+    { name: 'durH', label: `${label} — heures`, type: 'number', value: Math.floor(m / 60), min: 0, max: 24, step: 1, half: true },
+    { name: 'durM', label: 'minutes', type: 'select', options: (mins.includes(rest) ? mins : [...mins, rest].sort((a, b) => a - b)).map((x) => [x, `${x} min`]), value: rest, half: true },
+  ];
+}
+export function readDuration(v) {
+  const total = (Number(v.durH) || 0) * 60 + (Number(v.durM) || 0);
+  delete v.durH;
+  delete v.durM;
+  return total;
 }
 
 export function toast(msg) {

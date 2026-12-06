@@ -37,6 +37,8 @@ export const defaults = () => ({
   annales: {}, // id d'épreuve -> { done, date, grade, notes }
   interros: [], // { date, subject, total, ok }
   annaleTags: {}, // id d'épreuve -> chapitres corrigés par l'élève
+  polys: {}, // id de chapitre -> [{ id, kind: 'file'|'link', name, type, size, url, added }]
+  polyChapters: [], // chapitres ajoutés à la main : { id, subject, title }
   activity: {},
   legacy: {},
   lastBackup: '',
@@ -115,6 +117,8 @@ export function normalize(raw) {
   s.annales = { ...(raw.annales || {}) };
   s.interros = [...(raw.interros || [])];
   s.annaleTags = { ...(raw.annaleTags || {}) };
+  s.polys = { ...(raw.polys || {}) };
+  s.polyChapters = [...(raw.polyChapters || [])];
 
   // v3 : l'avancement du programme utilisait d'autres identifiants de chapitres (MPSI).
   // On le conserve tel quel pour ne rien perdre, sans prétendre le faire correspondre.
@@ -148,10 +152,15 @@ export async function importData(raw) {
       if (m) m['has' + side] = true;
     }
   }
+  let files = 0;
+  for (const [id, url] of Object.entries(raw.polyFiles || {})) {
+    try { await filePut(id, await fromDataURL(url)); files++; } catch (e) { console.warn('Polycopié non importé', id, e); }
+  }
+  delete s.polyFiles;
   state = s;
   state.settings.onboarded = true;
   save({ touch: false });
-  return { ...counts(), images: saved, imagesLost: images.length - saved };
+  return { ...counts(), images: saved, imagesLost: images.length - saved, files };
 }
 
 export const counts = () => ({
@@ -159,20 +168,30 @@ export const counts = () => ({
 });
 
 /** Sauvegarde complète, photos comprises (même forme que l'ancien export : imgFront / imgBack). */
-export async function exportData() {
+export async function exportData({ withFiles = false } = {}) {
   const imgs = await imgAll();
   const out = JSON.parse(JSON.stringify(state));
   out.exportedAt = new Date().toISOString();
   out.mistakes = out.mistakes.map((m) => ({
     ...m, imgFront: imgs[`${m.id}:Front`] || null, imgBack: imgs[`${m.id}:Back`] || null,
   }));
+  if (withFiles) {
+    out.polyFiles = {};
+    for (const list of Object.values(state.polys)) {
+      for (const f of list) {
+        if (f.kind !== 'file') continue;
+        const v = await fileGet(f.id).catch(() => null);
+        if (v) out.polyFiles[f.id] = await toDataURL(new Blob([v.data], { type: v.type }));
+      }
+    }
+  }
   return out;
 }
 
 export function reset() {
   state = defaults();
   localStorage.removeItem(KEY);
-  return imgClear();
+  return Promise.all([imgClear(), fileClear().catch(() => {})]);
 }
 
 // ---------- Séries de jours actifs ----------
@@ -191,18 +210,20 @@ export function streak() {
 let dbp;
 function db() {
   dbp ||= new Promise((res, rej) => {
-    const r = indexedDB.open('mp-cockpit', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('img');
+    const r = indexedDB.open('mp-cockpit', 2);
+    r.onupgradeneeded = () => {
+      for (const name of ['img', 'files']) if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name);
+    };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
   return dbp;
 }
-async function tx(mode, fn) {
+async function tx(mode, fn, store = 'img') {
   const d = await db();
   return new Promise((res, rej) => {
-    const t = d.transaction('img', mode);
-    const out = fn(t.objectStore('img'));
+    const t = d.transaction(store, mode);
+    const out = fn(t.objectStore(store));
     t.oncomplete = () => res(out?.result);
     t.onerror = () => rej(t.error);
   });
@@ -211,6 +232,15 @@ export const imgGet = (key) => tx('readonly', (s) => s.get(key));
 export const imgPut = (key, data) => tx('readwrite', (s) => s.put(data, key));
 export const imgDel = (key) => tx('readwrite', (s) => s.delete(key));
 export const imgClear = () => tx('readwrite', (s) => s.clear());
+
+// ---------- Polycopiés : contenu des fichiers ({ type, data: ArrayBuffer }) ----------
+export const fileGet = (id) => tx('readonly', (s) => s.get(id), 'files');
+export const filePut = (id, value) => tx('readwrite', (s) => s.put(value, id), 'files');
+export const fileDel = (id) => tx('readwrite', (s) => s.delete(id), 'files');
+export const fileClear = () => tx('readwrite', (s) => s.clear(), 'files');
+
+const toDataURL = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+async function fromDataURL(url) { const r = await fetch(url); return { type: r.headers.get('content-type') || '', data: await r.arrayBuffer() }; }
 export async function imgAll() {
   const d = await db();
   return new Promise((res, rej) => {

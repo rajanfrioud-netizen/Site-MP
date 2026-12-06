@@ -2,10 +2,11 @@ import { state, save, importData, exportData, reset, counts } from '../store.js'
 import { h, icon, today, fmtDate, fmtRel, toast } from '../util.js';
 import { sendToWidget, copyScript, SCRIPT_URL } from '../widget.js';
 
-export async function downloadBackup() {
-  const data = await exportData();
+export async function downloadBackup(withFiles = false) {
+  if (withFiles) toast('Préparation de la sauvegarde avec les polycopiés…');
+  const data = await exportData({ withFiles });
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-  h('a', { href: URL.createObjectURL(blob), download: `Cockpit_MP_${today()}.json` }).click();
+  h('a', { href: URL.createObjectURL(blob), download: `Cockpit_MP_${today()}${withFiles ? '_avec_polys' : ''}.json` }).click();
   state.lastBackup = today();
   save({ touch: false });
   toast('Sauvegarde téléchargée');
@@ -27,7 +28,7 @@ export async function importFile(f, after) {
     const c = counts();
     if ((c.ds || c.kholles || c.mistakes || c.tasks) && !confirm('Remplacer toutes les données actuelles par celles du fichier ?')) return;
     const r = await importData(raw);
-    toast(`Importé : ${r.ds} DS, ${r.kholles} khôlles, ${r.mistakes} fiches (${r.images} photos), ${r.tasks} tâches`);
+    toast(`Importé : ${r.ds} DS, ${r.kholles} khôlles, ${r.mistakes} fiches (${r.images} photos), ${r.tasks} tâches${r.files ? `, ${r.files} polycopiés` : ''}`);
     if (r.imagesLost) alert(`${r.imagesLost} photo(s) n’ont pas pu être enregistrées : ce navigateur bloque le stockage (navigation privée ?). Le reste est importé.`);
     after?.();
   } catch (e) {
@@ -57,7 +58,7 @@ export function enableDrop(after) {
   window.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
   window.addEventListener('drop', (e) => {
     const f = e.dataTransfer?.files?.[0];
-    if (!f) return;
+    if (!f || location.hash.startsWith('#/polys')) return;
     e.preventDefault();
     importFile(f, after);
   });
@@ -91,7 +92,8 @@ export function reglages(root, _sub, rerender) {
       h('p.muted', `${c.ds} DS · ${c.kholles} khôlles · ${c.mistakes} fiches d’erreur · ${c.tasks} tâches. Tout est stocké dans ce navigateur, sur cet appareil uniquement : rien n’est envoyé sur Internet.`),
       h('p.muted', state.lastBackup ? `Dernière sauvegarde : ${fmtDate(state.lastBackup, { year: true })}.` : 'Aucune sauvegarde faite depuis ce site.'),
       h('div.row',
-        h('button.btn.primary', { onclick: downloadBackup }, icon('download', 16), 'Exporter mes données'),
+        h('button.btn.primary', { onclick: () => downloadBackup() }, icon('download', 16), 'Exporter mes données'),
+        h('button.btn', { onclick: () => downloadBackup(true), title: 'Inclut les fichiers de l’onglet Polycopiés : fichier plus lourd' }, icon('download', 16), 'Exporter avec les polycopiés'),
         h('button.btn', { onclick: () => importPicker(rerender) }, icon('upload', 16), 'Importer une sauvegarde')),
       h('p.muted', 'L’import accepte les fichiers de ce site et ceux de l’ancien « MPSI Cockpit ». Pour passer de l’ordinateur à l’iPad : exporte ici, importe là-bas.')),
 

@@ -1,6 +1,6 @@
 // Formulaires de création / modification, partagés entre les vues.
 import { state, save, imgGet, imgPut, imgDel, compressImage } from './store.js';
-import { h, formModal, modal, today, addDays, uid, SUBJECTS, toast } from './util.js';
+import { h, formModal, modal, today, addDays, uid, SUBJECTS, toast, durationFields, readDuration } from './util.js';
 import { TASK_TYPES, PRIORITIES, PROGRAMME, LOSS } from './data.js';
 
 const subjOpts = (extra = []) => [...SUBJECTS.map((s) => s.id), ...extra];
@@ -23,9 +23,12 @@ export function editTask(task, preset = {}) {
     { name: 'subject', label: 'Matière', type: 'select', options: subjOpts(), value: t.subject, half: true },
     { name: 'type', label: 'Type', type: 'select', options: TASK_TYPES, value: t.type, half: true },
     { name: 'dueDate', label: 'Pour le', type: 'date', value: t.dueDate, required: true, half: true },
-    { name: 'estMin', label: 'Durée estimée (min)', type: 'number', value: t.estMin, min: 5, step: 5, half: true },
-    { name: 'priority', label: 'Priorité', type: 'select', options: PRIORITIES, value: t.priority },
-  ], (v) => upsert(state.tasks, task, task ? v : { id: uid('t'), done: false, doneAt: '', ...v }),
+    { name: 'priority', label: 'Priorité', type: 'select', options: PRIORITIES, value: t.priority, half: true },
+    ...durationFields(t.estMin, 'Durée estimée'),
+  ], (v) => {
+    v.estMin = readDuration(v) || 5;
+    upsert(state.tasks, task, task ? v : { id: uid('t'), done: false, doneAt: '', ...v });
+  },
   { onDelete: task && remove('tasks', task) });
 }
 

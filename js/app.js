@@ -11,6 +11,7 @@ import { notes } from './views/notes.js';
 import { agenda } from './views/agenda.js';
 import { programme } from './views/programme.js';
 import { annales } from './views/annales.js';
+import { polys } from './views/polys.js';
 import { focus } from './views/focus.js';
 import { concours } from './views/concours.js';
 import { reglages, applyTheme, importPicker, enableDrop } from './views/reglages.js';
@@ -22,6 +23,7 @@ const ROUTES = [
   { path: 'notes', label: 'Notes', icon: 'chart', view: notes, main: true },
   { path: 'agenda', label: 'Agenda', icon: 'cal', view: agenda },
   { path: 'programme', label: 'Programme', icon: 'book', view: programme },
+  { path: 'polys', label: 'Polycopiés', icon: 'file', view: polys },
   { path: 'annales', label: 'Annales', icon: 'target', view: annales },
   { path: 'focus', label: 'Chrono', icon: 'timer', view: focus },
   { path: 'concours', label: 'Concours', icon: 'flag', view: concours },

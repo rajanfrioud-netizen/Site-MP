@@ -1,5 +1,5 @@
 // Mode hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'cockpit-mp-v12';
+const CACHE = 'cockpit-mp-v13';
 const FILES = [
   './',
   'index.html',
@@ -23,6 +23,7 @@ const FILES = [
   'widget/Cockpit-MP.js',
   'js/views/agenda.js',
   'js/views/annales.js',
+  'js/views/polys.js',
   'js/annales-data.js',
   'js/views/concours.js',
   'js/views/dashboard.js',

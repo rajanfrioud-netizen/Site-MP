@@ -435,3 +435,20 @@ pre { white-space: pre-wrap; font-size: 12px; overflow: auto; }
 .pick-bar { position: sticky; bottom: 12px; z-index: 10; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 30px rgb(0 0 0 / .18); }
 .btn:disabled { opacity: .45; cursor: default; }
 @media (max-width: 860px) { .pick-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+/* Polycopiés */
+.polys { gap: 0; }
+.polys .card-head { margin-bottom: 6px; }
+.poly-chapter { border-top: 1px solid var(--border); padding: 8px 0; border-radius: 8px; }
+.poly-chapter.drop { background: color-mix(in srgb, var(--s1) 10%, transparent); outline: 2px dashed var(--s1); }
+.poly-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.poly-title { flex: 1 1 220px; display: grid; min-width: 0; }
+.poly-title b { font-weight: 600; }
+.poly-file { display: flex; align-items: center; gap: 6px; margin: 6px 0 0 14px; }
+.poly-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface2); text-align: left; }
+.poly-open:hover { border-color: var(--muted); }
+.poly-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--surface); color: var(--s1); flex: none; }
+.poly-name { display: grid; min-width: 0; }
+.poly-name b, .poly-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer { display: grid; gap: 12px; }
+.viewer iframe.pdf { width: 100%; height: min(75vh, 900px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }

@@ -208,3 +208,39 @@ export const COEF_SUBJECTS = Object.keys(COEF_PRESETS['Tout à égalité']);
 
 export const TASK_TYPES = ['TD', 'Cours', 'DM', 'Révisions', 'Annale', 'Khôlle', 'TIPE', 'Autre'];
 export const PRIORITIES = ['Haute', 'Moyenne', 'Basse'];
+
+/** Chapitres de maths dans l'ordre du cours (programme du professeur, MP 2026-2027, lycée Michelet). */
+export const COURS_MATHS = [
+  'Calcul asymptotique',
+  'Séries numériques (complexes ou réelles)',
+  'Notions affines dans les espaces vectoriels',
+  'Rappel sur les produits scalaires',
+  'Espaces vectoriels normés (1) : normes',
+  'Algèbre linéaire (1)',
+  'Structures de groupes',
+  'Espaces vectoriels normés (2) : topologie',
+  'Algèbre linéaire (2) et réduction (1) : éléments propres',
+  'Anneaux, corps et algèbres',
+  'Espaces vectoriels normés (3) : compacité, dimension finie',
+  'Projection orthogonale et isométries des espaces euclidiens',
+  'Suites de fonctions',
+  'Dérivation des fonctions vectorielles',
+  'Réduction (2) : dimension finie',
+  'Intégration des fonctions vectorielles sur un segment',
+  'Familles sommables',
+  'Ensembles dénombrables',
+  'Probabilités (1) : espaces probabilisables, probabilisés',
+  'Convergence simple, uniforme et normale des séries de fonctions',
+  'Intégration sur un intervalle quelconque',
+  'Réduction (3) : polynômes d’endomorphismes et de matrices carrées',
+  'Séries entières',
+  'Probabilités (2) : variables aléatoires discrètes, indépendance, espérance',
+  'Intégrale à paramètre',
+  'Série et exponentielle d’endomorphismes, de matrices',
+  'Endomorphismes des espaces euclidiens',
+  'Probabilités (3) : variance, approximation et fonctions génératrices',
+  'Calcul différentiel (1) : différentielle et classe C¹',
+  'Équations différentielles linéaires',
+  'Calcul différentiel (2) : vecteur tangent et classe Cᵏ',
+  'Compléments',
+].map((title, i) => ({ id: `cm-${String(i + 1).padStart(2, '0')}`, title }));

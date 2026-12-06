@@ -18,7 +18,7 @@ export function taches(root) {
   const sub = h('select', { 'aria-label': 'Matière' }, SUBJECTS.map((s) => h('option', { value: s.id }, s.short)));
   const type = h('select', { 'aria-label': 'Type' }, TASK_TYPES.map((x) => h('option', x)));
   const when = h('select', { 'aria-label': 'Échéance' }, [['0', 'Aujourd’hui'], ['1', 'Demain'], ['2', 'Après-demain'], ['7', 'Dans 7 jours']].map(([v, l]) => h('option', { value: v, selected: v === '1' }, l)));
-  const dur = h('select', { 'aria-label': 'Durée' }, [30, 60, 90, 120, 180, 240].map((m) => h('option', { value: m, selected: m === 60 }, fmtMin(m))));
+  const dur = h('select', { 'aria-label': 'Durée' }, [15, 30, 45, 60, 90, 120, 150, 180, 240, 300, 360].map((m) => h('option', { value: m, selected: m === 60 }, fmtMin(m))));
   root.append(h('form.quick', { onsubmit: (e) => {
     e.preventDefault();
     state.tasks.push({ id: uid('t'), title: title.value.trim(), subject: sub.value, type: type.value, dueDate: addDays(t, +when.value), estMin: +dur.value, priority: 'Moyenne', done: false, doneAt: '' });
