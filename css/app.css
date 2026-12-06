@@ -452,3 +452,12 @@ pre { white-space: pre-wrap; font-size: 12px; overflow: auto; }
 .poly-name b, .poly-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer { display: grid; gap: 12px; }
 .viewer iframe.pdf { width: 100%; height: min(75vh, 900px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+
+/* Synchronisation */
+.sync-form { margin: 8px 0; grid-template-columns: 1fr 1fr; }
+@media (max-width: 560px) { .sync-form { grid-template-columns: 1fr; } }
+.sync-chip { padding: 6px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 600; text-decoration: none; color: var(--text2); background: var(--surface2); text-align: center; }
+.sync-chip[hidden] { display: none; }
+.sync-chip.error { color: var(--bad-t); background: color-mix(in srgb, var(--crit) 12%, transparent); }
+#side .sync-chip { margin-top: auto; }
+#side .sync-chip + .timer-chip { margin-top: 8px; }

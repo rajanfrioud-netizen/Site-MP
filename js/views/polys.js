@@ -103,7 +103,7 @@ export function polys(root, _sub, rerender) {
   root.append(h('header.page-head', h('h1', 'Polycopiés'),
     h('button.btn', { onclick: () => addChapter(current) }, icon('plus', 16), 'Chapitre')),
   h('p.muted', `${files.length} fichier${files.length > 1 ? 's' : ''} (${fmtSize(total) || '0 Ko'}) et ${all.length - files.length} lien${all.length - files.length > 1 ? 's' : ''}`, usage),
-  h('p.note', 'Les fichiers restent sur cet appareil et s’ouvrent sans connexion. Ils ne sont pas dans la sauvegarde habituelle : utilise « Exporter avec les polycopiés » (Réglages) pour les copier sur un autre appareil. Sur ordinateur, tu peux glisser un fichier sur un chapitre.'));
+  h('p.note', 'Les fichiers restent sur cet appareil et s’ouvrent sans connexion. Ils ne sont ni dans la sauvegarde habituelle ni dans la synchronisation (seule leur liste l’est) : utilise « Exporter avec les polycopiés » (Réglages) pour les copier sur un autre appareil. Sur ordinateur, tu peux glisser un fichier sur un chapitre.'));
 
   const chip = (label, on, fn) => h('button.chip' + (on ? '.on' : ''), { onclick: () => { fn(); rerender(); } }, label);
   const search = h('input', { type: 'search', placeholder: 'Chercher un fichier…', value: q, 'aria-label': 'Chercher un fichier' });

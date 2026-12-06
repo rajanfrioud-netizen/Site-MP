@@ -4,6 +4,8 @@ import { dueQueue } from './srs.js';
 import { openTasks } from './stats.js';
 import { timer, onTick, remainingMs, elapsedMs, clock } from './timer.js';
 import './ambient.js';
+import { syncStatus, onStatus } from './sync.js';
+import { statusText } from './views/reglages.js';
 import { dashboard } from './views/dashboard.js';
 import { taches } from './views/taches.js';
 import { erreurs } from './views/erreurs.js';
@@ -57,10 +59,22 @@ function nav() {
   $('#side').replaceChildren(
     h('a.brand', { href: '#/' }, h('span.logo', 'MP'), h('span', h('b', 'Cockpit'), h('small', 'Michelet'))),
     h('nav', { 'aria-label': 'Navigation principale' }, ROUTES.filter((r) => !r.mobileOnly).map(link)),
+    h('a.sync-chip', { id: 'sync-chip', href: '#/reglages', hidden: syncStatus().state === 'off' }),
     h('a.timer-chip', { id: 'timer-chip', href: '#/focus', hidden: true }));
   $('#tabs').replaceChildren(...ROUTES.filter((r) => r.main).map(link));
   drawChip();
+  drawSync();
 }
+
+function drawSync(st = syncStatus()) {
+  const el = $('#sync-chip');
+  if (!el) return;
+  el.hidden = st.state === 'off';
+  el.className = 'sync-chip ' + st.state;
+  el.textContent = st.state === 'busy' ? '↻ Synchronisation…' : st.state === 'error' ? '⚠ Synchronisation en erreur' : '☁ Synchronisé';
+  el.title = statusText(st);
+}
+onStatus(drawSync);
 
 function drawChip() {
   const chip = $('#timer-chip');

@@ -1,5 +1,5 @@
 // Mode hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'cockpit-mp-v13';
+const CACHE = 'cockpit-mp-v15';
 const FILES = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const FILES = [
   'vendor/katex/katex.min.css',
   'vendor/katex/katex.min.js',
   'js/ambient.js',
+  'js/sync.js',
   'js/app.js',
   'js/charts.js',
   'js/data.js',

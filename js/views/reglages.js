@@ -1,6 +1,7 @@
 import { state, save, importData, exportData, reset, counts } from '../store.js';
 import { h, icon, today, fmtDate, fmtRel, toast } from '../util.js';
 import { sendToWidget, copyScript, SCRIPT_URL } from '../widget.js';
+import { syncConfig, syncStatus, onStatus, enableSync, disableSync, deleteRemote, syncNow } from '../sync.js';
 
 export async function downloadBackup(withFiles = false) {
   if (withFiles) toast('Préparation de la sauvegarde avec les polycopiés…');
@@ -88,8 +89,10 @@ export function reglages(root, _sub, rerender) {
       h('div.seg', [['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) =>
         h('button' + (s.theme === v ? '.on' : ''), { onclick: () => { s.theme = v; applyTheme(); save({ touch: false }); } }, l)))),
 
+    syncCard(rerender),
+
     h('section.card', h('h2', 'Sauvegarde'),
-      h('p.muted', `${c.ds} DS · ${c.kholles} khôlles · ${c.mistakes} fiches d’erreur · ${c.tasks} tâches. Tout est stocké dans ce navigateur, sur cet appareil uniquement : rien n’est envoyé sur Internet.`),
+      h('p.muted', `${c.ds} DS · ${c.kholles} khôlles · ${c.mistakes} fiches d’erreur · ${c.tasks} tâches. ${syncConfig() ? 'Tout est stocké sur cet appareil, et copié chiffré dans ton Gist privé pour la synchronisation.' : 'Tout est stocké dans ce navigateur, sur cet appareil uniquement : rien n’est envoyé sur Internet.'}`),
       h('p.muted', state.lastBackup ? `Dernière sauvegarde : ${fmtDate(state.lastBackup, { year: true })}.` : 'Aucune sauvegarde faite depuis ce site.'),
       h('div.row',
         h('button.btn.primary', { onclick: () => downloadBackup() }, icon('download', 16), 'Exporter mes données'),
@@ -127,4 +130,58 @@ export function reglages(root, _sub, rerender) {
         location.hash = '#/';
         location.reload();
       } }, icon('trash', 16), 'Tout effacer')));
+}
+
+// ---------- Synchronisation iPhone ↔ iPad ----------
+let offStatus;
+const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Cockpit%20MP%20sync';
+export function statusText(st = syncStatus()) {
+  if (st.state === 'off') return 'Désactivée';
+  if (st.state === 'busy') return 'Synchronisation en cours…';
+  if (st.state === 'error') return 'Erreur : ' + st.error;
+  if (!st.at) return 'Activée';
+  const min = Math.round((Date.now() - Date.parse(st.at)) / 6e4);
+  return `À jour · ${min < 1 ? 'à l’instant' : min < 60 ? `il y a ${min} min` : `le ${fmtDate(st.at.slice(0, 10))} à ${st.at.slice(11, 16).replace(':', ' h ')} UTC`}`;
+}
+function syncCard(rerender) {
+  offStatus?.();
+  const conf = syncConfig();
+  const card = h('section.card', h('h2', 'Synchroniser iPhone et iPad'));
+  if (!conf) {
+    const token = h('input', { type: 'password', autocomplete: 'off', placeholder: 'ghp_…', 'aria-label': 'Jeton GitHub' });
+    const pass = h('input', { type: 'password', autocomplete: 'new-password', placeholder: '8 caractères minimum', 'aria-label': 'Mot de passe de synchronisation' });
+    const btn = h('button.btn.primary', { onclick: async () => {
+      btn.disabled = true; btn.textContent = 'Connexion…';
+      try {
+        const r = await enableSync(token.value, pass.value);
+        toast(r.joined ? 'Appareil relié : tes données sont fusionnées' : 'Synchronisation activée');
+        rerender();
+      } catch (e) {
+        alert(e.message || e);
+        btn.disabled = false; btn.textContent = 'Activer la synchronisation';
+      }
+    } }, 'Activer la synchronisation');
+    card.append(
+      h('p.muted', 'Tes données passent par un Gist GitHub secret, chiffrées sur l’appareil avec ton mot de passe avant d’être envoyées : GitHub et toute autre personne ne voient qu’une suite de caractères illisibles. Seuls les appareils qui ont ton jeton ET ton mot de passe peuvent les lire. Ensuite, tout est automatique : à l’ouverture, après chaque modification, toutes les 5 minutes.'),
+      h('ol.steps-list',
+        h('li', h('a', { href: TOKEN_URL, target: '_blank', rel: 'noopener' }, 'Crée un jeton GitHub'), ' : la case « gist » est déjà cochée, ne coche rien d’autre. Choisis une expiration (« No expiration » ou un an), puis « Generate token » et copie le jeton.'),
+        h('li', 'Colle-le ici et choisis un mot de passe de synchronisation (pas celui de GitHub) :',
+          h('div.form.sync-form', h('label.field', h('span', 'Jeton GitHub'), token), h('label.field', h('span', 'Mot de passe de synchronisation'), pass)), btn),
+        h('li', 'Sur ton autre appareil, ouvre le site, viens ici et entre le même jeton et le même mot de passe : il retrouve et fusionne tes données.')),
+      h('p.note', 'Garde le mot de passe quelque part (trousseau iCloud par exemple) : sans lui, les données en ligne sont illisibles. Tes données restent de toute façon sur chaque appareil. Les fichiers des polycopiés ne sont pas synchronisés (trop lourds), seule leur liste l’est.'));
+    return card;
+  }
+  const line = h('p', h('b', statusText()));
+  offStatus = onStatus(() => line.replaceChildren(h('b', statusText())));
+  card.append(
+    line,
+    h('p.muted', `Cet appareil : ${conf.device}. La synchronisation se fait à l’ouverture, après chaque modification et toutes les 5 minutes. Les fichiers des polycopiés ne sont pas synchronisés, seule leur liste l’est.`),
+    h('div.row',
+      h('button.btn.primary', { onclick: () => syncNow({ quiet: false }) }, 'Synchroniser maintenant'),
+      h('button.btn', { onclick: () => { if (confirm('Arrêter la synchronisation sur cet appareil ? Ses données restent, et l’autre appareil continue de fonctionner.')) { disableSync(); rerender(); } } }, 'Désactiver sur cet appareil'),
+      h('button.btn.danger', { onclick: async () => {
+        if (!confirm('Supprimer les données en ligne ? Les données de tes appareils restent, mais la synchronisation s’arrête : il faudra la réactiver sur chacun.')) return;
+        try { await deleteRemote(); toast('Données en ligne supprimées'); rerender(); } catch (e) { alert(e.message || e); }
+      } }, 'Supprimer les données en ligne')));
+  return card;
 }

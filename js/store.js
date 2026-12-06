@@ -35,7 +35,8 @@ export const defaults = () => ({
   customChapters: [], // { id, subject, title }
   checks: {}, // id de chapitre -> indices des points sus
   annales: {}, // id d'épreuve -> { done, date, grade, notes }
-  interros: [], // { date, subject, total, ok }
+  interros: [], // { id, date, subject, total, ok }
+  meta: { m: {}, del: {} }, // date de dernière modification / suppression de chaque élément (synchronisation)
   annaleTags: {}, // id d'épreuve -> chapitres corrigés par l'élève
   polys: {}, // id de chapitre -> [{ id, kind: 'file'|'link', name, type, size, url, added }]
   polyChapters: [], // chapitres ajoutés à la main : { id, subject, title }
@@ -55,17 +56,60 @@ export function load() {
   } catch (e) {
     console.error('Lecture des données impossible', e);
   }
+  resnap();
   return state;
 }
 
-export function save({ touch = true, silent = false } = {}) {
+// ---------- Suivi des modifications (pour la synchronisation entre appareils) ----------
+// Chaque élément a une clé « collection:id ». À chaque enregistrement, on compare avec l'état
+// précédent : un élément modifié reçoit la date du jour dans meta.m, un élément disparu dans meta.del.
+export const LISTS = ['kholles', 'ds', 'mistakes', 'tasks', 'goals', 'sessions', 'interros', 'customChapters', 'polyChapters'];
+export const MAPS = ['chapters', 'checks', 'annales', 'annaleTags', 'polys', 'activity'];
+export const SINGLES = ['settings', 'goalsWeek'];
+let snap = null;
+export function itemsOf(s) {
+  const out = new Map();
+  for (const k of LISTS) for (const x of s[k] || []) out.set(`${k}:${x.id}`, x);
+  for (const k of MAPS) for (const [id, v] of Object.entries(s[k] || {})) out.set(`${k}:${id}`, v);
+  for (const k of SINGLES) out.set(k, s[k]);
+  return out;
+}
+const snapshot = () => new Map([...itemsOf(state)].map(([k, v]) => [k, JSON.stringify(v)]));
+export function resnap() { snap = snapshot(); }
+function track() {
+  const now = new Date().toISOString();
+  const cur = snapshot();
+  const meta = (state.meta ||= { m: {}, del: {} });
+  if (snap) {
+    for (const [k, v] of cur) if (snap.get(k) !== v) { meta.m[k] = now; delete meta.del[k]; }
+    for (const k of snap.keys()) if (!cur.has(k)) { meta.del[k] = now; delete meta.m[k]; }
+  }
+  // Les traces de suppression de plus de 120 jours ne servent plus.
+  const old = new Date(Date.now() - 120 * 864e5).toISOString();
+  for (const [k, d] of Object.entries(meta.del)) if (d < old) delete meta.del[k];
+  snap = cur;
+  return true;
+}
+const saveHooks = new Set();
+/** Appelé après chaque enregistrement ({ remote } vaut true pour une donnée reçue d'un autre appareil). */
+export const onSave = (fn) => saveHooks.add(fn);
+/** Remplace l'état par une version fusionnée reçue de la synchronisation. */
+export function replaceState(next) {
+  state = next;
+  save({ touch: false, remote: true });
+}
+
+export function save({ touch = true, silent = false, remote = false } = {}) {
   if (touch) state.activity[today()] = true;
+  if (remote) resnap();
+  else track();
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (e) {
     alert('Enregistrement impossible : le stockage du navigateur est plein ou bloqué.');
   }
   if (!silent) listeners.forEach((fn) => fn());
+  saveHooks.forEach((fn) => fn({ remote }));
 }
 
 /** Accepte une sauvegarde v3 (ancien « MPSI Cockpit ») ou v4 et renvoie { state, images }. */
@@ -115,7 +159,8 @@ export function normalize(raw) {
   s.customChapters = [...(raw.customChapters || [])];
   s.checks = { ...(raw.checks || {}) };
   s.annales = { ...(raw.annales || {}) };
-  s.interros = [...(raw.interros || [])];
+  s.interros = (raw.interros || []).map((x) => (x.id ? x : { ...x, id: uid('i') }));
+  s.meta = { m: { ...(raw.meta?.m || {}) }, del: { ...(raw.meta?.del || {}) } };
   s.annaleTags = { ...(raw.annaleTags || {}) };
   s.polys = { ...(raw.polys || {}) };
   s.polyChapters = [...(raw.polyChapters || [])];
@@ -159,6 +204,7 @@ export async function importData(raw) {
   delete s.polyFiles;
   state = s;
   state.settings.onboarded = true;
+  resnap();
   save({ touch: false });
   return { ...counts(), images: saved, imagesLost: images.length - saved, files };
 }
@@ -190,6 +236,7 @@ export async function exportData({ withFiles = false } = {}) {
 
 export function reset() {
   state = defaults();
+  resnap();
   localStorage.removeItem(KEY);
   return Promise.all([imgClear(), fileClear().catch(() => {})]);
 }

@@ -24,6 +24,10 @@ Un site ne peut créer ni widget ni Activité en direct (réservés aux apps nat
 - **Widgets** avec l'app gratuite [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) : le script `widget/Cockpit-MP.js` affiche compte à rebours, fiches à revoir et prochains DS ou khôlles (écran d'accueil et écran verrouillé). Le site lui envoie un fichier `cockpit-widget.json` à ranger dans iCloud Drive → Scriptable.
 - **Activité en direct** : un Raccourci « Chrono MP » (action *Démarrer le minuteur*) est lancé par le bouton Démarrer du chrono ; le minuteur de l'Horloge s'affiche alors sur l'écran verrouillé.
 
+## Synchronisation iPhone ↔ iPad
+
+Réglages → « Synchroniser iPhone et iPad » : avec un jeton GitHub (droit « gist » seulement) et un mot de passe, le site range ses données dans un Gist secret, chiffrées sur l'appareil (AES-GCM 256, clé PBKDF2). Chaque élément porte sa date de modification ou de suppression : la fusion garde la version la plus récente et propage les suppressions. Synchronisation à l'ouverture, après chaque modification et toutes les 5 minutes (`js/sync.js`). Le jeton et le mot de passe restent sur l'appareil ; les fichiers des polycopiés ne sont pas synchronisés.
+
 ## Données
 
 Tout reste dans le navigateur (`localStorage` pour les données, `IndexedDB` pour les photos). Rien n'est envoyé sur Internet.

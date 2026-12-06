@@ -104,6 +104,7 @@ export async function editMistake(card, preset = {}) {
   const c = card || { subject: 'Mathématiques', gravity: 'Moyenne', ...preset };
   const id = card?.id || uid('m');
   const imgs = { Front: card?.hasFront ? await imgGet(`${id}:Front`) : null, Back: card?.hasBack ? await imgGet(`${id}:Back`) : null };
+  const initial = { ...imgs };
   const chapters = PROGRAMME.flatMap((p) => p.blocks.flatMap((b) => b.chapters.map((x) => x.title))).concat(state.customChapters.map((x) => x.title));
 
   const photo = (side, label) => {
@@ -136,6 +137,7 @@ export async function editMistake(card, preset = {}) {
     const sync = async () => {
       for (const side of ['Front', 'Back']) imgs[side] ? await imgPut(`${id}:${side}`, imgs[side]) : await imgDel(`${id}:${side}`);
       const flags = { hasFront: !!imgs.Front, hasBack: !!imgs.Back };
+      if (imgs.Front !== initial.Front || imgs.Back !== initial.Back) flags.imgV = Date.now(); // photo changée : à resynchroniser
       if (card) Object.assign(card, v, flags);
       else state.mistakes.push({ id, createdAt: new Date().toISOString(), srsLevel: 0, nextReview: today(), lastReview: '', reps: 0, lapses: 0, ...v, ...flags });
       save();
