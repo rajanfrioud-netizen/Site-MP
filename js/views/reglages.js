@@ -1,4 +1,4 @@
-import { state, save, importData, exportData, reset, counts } from '../store.js';
+import { state, save, importData, mergeData, exportData, reset, counts } from '../store.js';
 import { h, icon, today, fmtDate, fmtRel, toast } from '../util.js';
 import { sendToWidget, copyScript, SCRIPT_URL } from '../widget.js';
 
@@ -13,7 +13,7 @@ export async function downloadBackup(withFiles = false) {
 }
 
 /** Lit un fichier de sauvegarde et remplace les données. */
-export async function importFile(f, after) {
+export async function importFile(f, after, mode = 'replace') {
   if (!f) return;
   toast('Lecture de la sauvegarde…');
   let raw;
@@ -22,6 +22,16 @@ export async function importFile(f, after) {
     raw = JSON.parse(text);
   } catch {
     alert(`« ${f.name} » n’est pas un fichier JSON lisible. Choisis le fichier exporté par le cockpit (par exemple MPSI_Cockpit_2026-11-12.json).`);
+    return;
+  }
+  if (mode === 'merge') {
+    try {
+      const r = await mergeData(raw);
+      toast(`Synchronisé : ${r.added} élément${r.added > 1 ? 's' : ''} ajouté${r.added > 1 ? 's' : ''}, ${r.updated} mis à jour${r.files ? `, ${r.files} polycopiés` : ''}`);
+      after?.();
+    } catch (e) {
+      alert('Synchronisation impossible : ' + (e.message || e));
+    }
     return;
   }
   try {
@@ -39,13 +49,28 @@ export async function importFile(f, after) {
 // Le sélecteur de fichier doit rester dans la page : Safari ignore un champ détaché
 // et ne déclenche jamais « change ».
 let picker;
-export function importPicker(after) {
+/** Prépare un fichier de synchronisation et ouvre la feuille de partage (AirDrop vers l'autre appareil). */
+export async function sendToOtherDevice(withFiles) {
+  toast('Préparation…');
+  const data = await exportData({ withFiles });
+  const name = `Cockpit_MP_sync_${today()}.json`;
+  const file = new File([JSON.stringify(data)], name, { type: 'application/json' });
+  state.settings.lastSync = new Date().toISOString();
+  save({ touch: false, silent: true });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  h('a', { href: URL.createObjectURL(file), download: name }).click();
+  toast('Fichier téléchargé : envoie-le à ton autre appareil');
+}
+
+export function importPicker(after, mode = 'replace') {
   picker?.remove();
   picker = h('input', { type: 'file', 'aria-hidden': 'true', tabindex: '-1', style: { position: 'fixed', left: '-1000px', top: '0', opacity: '0' } });
   picker.addEventListener('change', () => {
     const f = picker.files && picker.files[0];
     picker.value = '';
-    importFile(f, after);
+    importFile(f, after, mode);
   });
   document.body.append(picker);
   picker.click();
@@ -88,6 +113,8 @@ export function reglages(root, _sub, rerender) {
       h('div.seg', [['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) =>
         h('button' + (s.theme === v ? '.on' : ''), { onclick: () => { s.theme = v; applyTheme(); save({ touch: false }); } }, l)))),
 
+    syncCard(rerender),
+
     h('section.card', h('h2', 'Sauvegarde'),
       h('p.muted', `${c.ds} DS · ${c.kholles} khôlles · ${c.mistakes} fiches d’erreur · ${c.tasks} tâches. Tout est stocké dans ce navigateur, sur cet appareil uniquement : rien n’est envoyé sur Internet.`),
       h('p.muted', state.lastBackup ? `Dernière sauvegarde : ${fmtDate(state.lastBackup, { year: true })}.` : 'Aucune sauvegarde faite depuis ce site.'),
@@ -127,4 +154,22 @@ export function reglages(root, _sub, rerender) {
         location.hash = '#/';
         location.reload();
       } }, icon('trash', 16), 'Tout effacer')));
+}
+
+let syncWithFiles = false;
+function syncCard(rerender) {
+  const last = state.settings.lastSync;
+  return h('section.card', h('h2', 'Synchroniser iPhone et iPad'),
+    h('p.muted', 'Tes données restent sur tes appareils : la synchronisation passe par AirDrop, de ton iPhone à ton iPad ou l’inverse. Aucun serveur, aucun autre appareil. Les données reçues sont fusionnées avec celles de l’appareil, rien n’est effacé.'),
+    h('ol.steps-list',
+      h('li', 'Sur l’appareil où tu as travaillé : ', h('button.btn.small.primary', { onclick: () => sendToOtherDevice(syncWithFiles) }, icon('upload', 14), 'Envoyer à mon autre appareil'), ' puis AirDrop → ton iPhone ou ton iPad.'),
+      h('li', 'Sur l’autre appareil, accepte le fichier : il arrive dans Fichiers → Téléchargements.'),
+      h('li', 'Ouvre le site sur cet appareil : ', h('button.btn.small', { onclick: () => importPicker(rerender, 'merge') }, icon('download', 14), 'Recevoir et fusionner'), ' et choisis le fichier reçu.'),
+      h('li', 'Pour être à jour dans les deux sens, refais la même chose dans l’autre sens.')),
+    h('label.point', h('input.check', { type: 'checkbox', checked: syncWithFiles, onchange: (e) => { syncWithFiles = e.target.checked; } }),
+      h('span', 'Inclure les polycopiés', h('small.muted', ' — fichier plus lourd ; seulement quand tu en as ajouté'))),
+    h('p.muted', [
+      last ? `Dernière synchronisation sur cet appareil : ${fmtDate(last.slice(0, 10), { year: true })}.` : 'Pas encore synchronisé.',
+      'En cas de conflit, la version la plus avancée gagne : fiche révisée le plus récemment, tâche faite, DS noté. Une suppression faite sur un seul appareil n’est pas recopiée sur l’autre.',
+    ].join(' ')));
 }

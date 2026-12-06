@@ -163,6 +163,61 @@ export async function importData(raw) {
   return { ...counts(), images: saved, imagesLost: images.length - saved, files };
 }
 
+/**
+ * Fusionne une sauvegarde venue de l'autre appareil avec les données de celui-ci, sans rien effacer.
+ * Règles : un élément absent ici est ajouté ; en cas de doublon, la version qui contient le plus
+ * de progrès gagne (fiche révisée plus récemment, tâche faite, DS noté…), sinon celle d'ici reste.
+ */
+export async function mergeData(raw) {
+  const { state: inc, images } = normalize(raw);
+  const cur = state;
+  const st = { added: 0, updated: 0 };
+  const list = (key, better) => {
+    const here = new Map(cur[key].map((x) => [x.id, x]));
+    for (const x of inc[key]) {
+      const y = here.get(x.id);
+      if (!y) { cur[key].push(x); st.added++; }
+      else if (better(x, y)) { Object.assign(y, x); st.updated++; }
+    }
+  };
+  const graded = (x, y) => x.grade != null && y.grade == null;
+  list('mistakes', (x, y) => (x.lastReview || '') > (y.lastReview || '') || ((x.lastReview || '') === (y.lastReview || '') && (x.reps || 0) > (y.reps || 0)));
+  list('tasks', (x, y) => x.done && !y.done);
+  list('ds', graded);
+  list('kholles', graded);
+  list('sessions', () => false);
+  list('goals', (x, y) => (x.current || 0) > (y.current || 0));
+  const seen = new Set(cur.interros.map((x) => JSON.stringify(x)));
+  for (const x of inc.interros) if (!seen.has(JSON.stringify(x))) { cur.interros.push(x); st.added++; }
+  for (const [id, c] of Object.entries(inc.chapters)) if (!cur.chapters[id] || (c.last || '') > (cur.chapters[id].last || '')) cur.chapters[id] = c;
+  for (const [id, l] of Object.entries(inc.checks)) cur.checks[id] = [...new Set([...(cur.checks[id] || []), ...l])].sort((a, b) => a - b);
+  for (const [k, a] of Object.entries(inc.annales)) if (!cur.annales[k] || (a.date || '') > (cur.annales[k].date || '')) cur.annales[k] = a;
+  for (const [k, t] of Object.entries(inc.annaleTags)) if (!(k in cur.annaleTags)) cur.annaleTags[k] = t;
+  for (const [ch, l] of Object.entries(inc.polys)) {
+    const ids = new Set((cur.polys[ch] ||= []).map((f) => f.id));
+    for (const f of l) if (!ids.has(f.id)) cur.polys[ch].push(f);
+  }
+  for (const key of ['polyChapters', 'customChapters']) {
+    const ids = new Set(cur[key].map((c) => c.id));
+    for (const c of inc[key]) if (!ids.has(c.id)) cur[key].push(c);
+  }
+  Object.assign(cur.activity, inc.activity);
+  // Photos des fiches et fichiers des polycopiés
+  let saved = 0;
+  try { for (const im of images) if (!(await imgGet(im.key))) { await imgPut(im.key, im.data); saved++; } } catch (e) { console.warn(e); }
+  let files = 0;
+  for (const [id, url] of Object.entries(raw.polyFiles || {})) {
+    try { if (!(await fileGet(id))) { await filePut(id, await fromDataURL(url)); files++; } } catch (e) { console.warn(e); }
+  }
+  for (const m of cur.mistakes) {
+    m.hasFront = m.hasFront || inc.mistakes.some((x) => x.id === m.id && x.hasFront);
+    m.hasBack = m.hasBack || inc.mistakes.some((x) => x.id === m.id && x.hasBack);
+  }
+  cur.settings.lastSync = new Date().toISOString();
+  save({ touch: false });
+  return { ...st, images: saved, files };
+}
+
 export const counts = () => ({
   ds: state.ds.length, kholles: state.kholles.length, mistakes: state.mistakes.length, tasks: state.tasks.length,
 });
