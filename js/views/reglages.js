@@ -1,5 +1,5 @@
 import { state, save, importData, exportData, reset, counts } from '../store.js';
-import { h, icon, today, fmtDate, fmtRel, toast } from '../util.js';
+import { h, icon, today, fmtDate, fmtRel, toast, APP_VERSION } from '../util.js';
 import { sendToWidget, copyScript, SCRIPT_URL } from '../widget.js';
 import { syncConfig, syncStatus, onStatus, enableSync, disableSync, deleteRemote, syncNow } from '../sync.js';
 
@@ -122,6 +122,11 @@ export function reglages(root, _sub, rerender) {
       field('Nom du raccourci', 'shortcutName', 'text', 'À changer seulement si tu l’as nommé autrement'),
       h('p.muted', 'Le site bascule un instant dans Raccourcis : reviens avec le lien en haut à gauche de l’écran. Le minuteur de l’Horloge est indépendant : mettre le chrono du site en pause ne le met pas en pause.')),
 
+    h('section.card', h('h2', 'Version du site'),
+      h('p', h('b', APP_VERSION)),
+      h('p.muted', 'Si une nouveauté n’apparaît pas, force la mise à jour : le site se recharge depuis GitHub. Tes données ne sont pas touchées.'),
+      h('button.btn', { onclick: forceUpdate }, 'Forcer la mise à jour')),
+
     h('section.card', h('h2.bad', 'Zone dangereuse'),
       h('button.btn.danger', { onclick: async () => {
         if (!confirm('Effacer toutes les données de cet appareil ? Exporte d’abord une sauvegarde.')) return;
@@ -196,4 +201,13 @@ function syncCard(rerender) {
         try { await deleteRemote(); toast('Données en ligne supprimées'); rerender(); } catch (e) { alert(e.message || e); }
       } }, 'Supprimer les données en ligne')));
   return card;
+}
+
+/** Vide le cache du site (pas les données) et recharge la dernière version. */
+async function forceUpdate() {
+  try {
+    for (const r of (await navigator.serviceWorker?.getRegistrations?.()) || []) await r.unregister();
+    for (const k of (await caches?.keys?.()) || []) await caches.delete(k);
+  } catch { /* rien */ }
+  location.replace(location.pathname + '?maj=' + Date.now() + location.hash);
 }

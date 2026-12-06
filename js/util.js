@@ -1,3 +1,6 @@
+// Version du site, affichée dans Réglages (à changer à chaque mise en ligne).
+export const APP_VERSION = '2026-12-06 · 19';
+
 // Outils communs : DOM, dates, formats.
 
 export const $ = (s, r = document) => r.querySelector(s);
