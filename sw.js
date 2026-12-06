@@ -1,5 +1,5 @@
 // Mode hors ligne : réseau d'abord, cache en secours.
-const CACHE = 'cockpit-mp-v14';
+const CACHE = 'cockpit-mp-v13';
 const FILES = [
   './',
   'index.html',
