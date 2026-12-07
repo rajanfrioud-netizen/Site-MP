@@ -1,5 +1,5 @@
 // Version du site, affichée dans Réglages (à changer à chaque mise en ligne).
-export const APP_VERSION = '2026-12-06 · 19';
+export const APP_VERSION = '2026-12-07 · 20';
 
 // Outils communs : DOM, dates, formats.
 
