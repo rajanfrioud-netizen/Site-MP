@@ -565,3 +565,16 @@ pre { white-space: pre-wrap; font-size: 12px; overflow: auto; }
 /* Agenda : cases un peu plus hautes */
 .iphone .day { min-height: 50px; }
 .iphone .timer .seg { justify-self: stretch; width: auto; min-width: 0; max-width: calc(100% + 30px); }
+
+/* iPhone : barre du bas avec tous les onglets, qu'on fait glisser */
+.iphone #tabs {
+  display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  scroll-snap-type: x proximity; gap: 0;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 22px), transparent);
+          mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 22px), transparent);
+}
+.iphone #tabs::-webkit-scrollbar { display: none; }
+.iphone #tabs a { flex: 0 0 68px; scroll-snap-align: center; white-space: nowrap; }
+.iphone #tabs a span { overflow: hidden; text-overflow: ellipsis; max-width: 66px; }
+.iphone #tabs a.on { position: relative; }
+.iphone #tabs a.on::after { content: ''; position: absolute; top: 0; left: 18px; right: 18px; height: 3px; border-radius: 0 0 3px 3px; background: var(--s1); }

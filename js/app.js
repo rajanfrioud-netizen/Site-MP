@@ -61,7 +61,16 @@ function nav() {
     h('nav', { 'aria-label': 'Navigation principale' }, ROUTES.filter((r) => !r.mobileOnly).map(link)),
     h('a.sync-chip', { id: 'sync-chip', href: '#/reglages', hidden: syncStatus().state === 'off' }),
     h('a.timer-chip', { id: 'timer-chip', href: '#/focus', hidden: true }));
-  $('#tabs').replaceChildren(...ROUTES.filter((r) => r.main).map(link));
+  // iPhone : tous les onglets dans la barre du bas (on la fait glisser), sans « Plus ».
+  // Ailleurs (iPad en portrait, petits écrans) : les quatre principaux + « Plus », comme avant.
+  const iphone = document.documentElement.classList.contains('iphone');
+  const tabs = $('#tabs');
+  tabs.replaceChildren(...ROUTES.filter((r) => (iphone ? !r.mobileOnly : r.main)).map(link));
+  if (iphone) {
+    // Garde l'onglet actif bien visible, centré si possible.
+    const on = tabs.querySelector('a.on');
+    if (on) tabs.scrollLeft = on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+  }
   drawChip();
   drawSync();
 }
